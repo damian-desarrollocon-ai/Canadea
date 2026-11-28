@@ -1,15 +1,19 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { supabase, demoMode } from '../supabase'
-import { isStaff } from '../auth'
+import { isStaff, useAuth } from '../auth'
 import Logo from '../Logo'
 import PasswordInput from '../components/PasswordInput'
 
 export default function Login() {
   const nav = useNavigate()
+  const { session, role, loading } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+
+  // Si ya hay una sesión abierta, no hace falta volver a iniciar sesión
+  if (!demoMode && !loading && session) return <Navigate to={isStaff(role) ? '/admin' : '/cuenta'} replace />
 
   async function onSubmit(e) {
     e.preventDefault()
