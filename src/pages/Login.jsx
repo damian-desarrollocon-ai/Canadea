@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase, demoMode } from '../supabase'
 import { isStaff } from '../auth'
 import Logo from '../Logo'
+import PasswordInput from '../components/PasswordInput'
 
 export default function Login() {
   const nav = useNavigate()
@@ -31,8 +32,8 @@ export default function Login() {
       <div className="auth-logo site-logo"><Logo /></div>
       <h1>Ingresar</h1>
       <form onSubmit={onSubmit} className="card">
-        <label>Correo<input type="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
-        <label>Contraseña<input type="password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
+        <label>Correo<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" /></label>
+        <PasswordInput label="Contraseña" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" />
         <button className="btn">Ingresar</button>
         {error && <p className="err" role="alert">{error}</p>}
         {demoMode && <p className="hint">Demo: cualquier dato te lleva a la consulta de folio.</p>}

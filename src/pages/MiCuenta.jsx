@@ -4,6 +4,7 @@ import { supabase } from '../supabase'
 import { agency, stages } from '../brand'
 import { subirArchivo, validarArchivo } from '../files'
 import { nombreDoc, ESTADOS, fecha, abrirDocumento } from '../lib/docs'
+import PasswordInput from '../components/PasswordInput'
 import '../dashboard.css'
 
 const SELECT = `id, folio, stage, program, created_at,
@@ -262,9 +263,9 @@ export default function MiCuenta() {
             <button className="btn" disabled={busy}>Guardar cambios</button>
           </form>
           <form className="card" onSubmit={cambiarPass}>
-            <h3>Cambiar contraseña </h3>
-            <label>Nueva contraseña<input name="pass" type="password" minLength={8} required /></label>
-            <label>Repite la contraseña<input name="pass2" type="password" minLength={8} required /></label>
+            <h3>Cambiar contraseña</h3>
+            <PasswordInput label="Nueva contraseña" name="pass" minLength={8} required autoComplete="new-password" />
+            <PasswordInput label="Repite la contraseña" name="pass2" minLength={8} required autoComplete="new-password" />
             <button className="btn" disabled={busy}>Actualizar contraseña</button>
           </form>
         </div>

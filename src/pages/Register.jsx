@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase, demoMode } from '../supabase'
 import Logo from '../Logo'
 import FaceCapture from '../components/FaceCapture'
+import PasswordInput from '../components/PasswordInput'
 
 const MAX_MB = 10
 const TIPOS = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
@@ -16,7 +17,7 @@ function validar(file) {
 }
 
 export default function Register() {
-  const [f, setF] = useState({ nombre: '', email: '', password: '', nacimiento: '', telefono: '', programa: 'temporal' })
+  const [f, setF] = useState({ nombre: '', email: '', password: '', password2: '', nacimiento: '', telefono: '', programa: 'temporal' })
   const [files, setFiles] = useState({})
   const [consent, setConsent] = useState(false)
   const [status, setStatus] = useState('')
@@ -29,6 +30,7 @@ export default function Register() {
   async function onSubmit(e) {
     e.preventDefault()
     setError('')
+    if (f.password !== f.password2) return setError('Las contraseñas no coinciden.')
     const problema = Object.values(files).map(validar).find(Boolean)
     if (problema) return setError(problema)
     if (!files.rostro) return setError('Falta la foto de tu rostro. Usa el botón para tomarla.')
@@ -97,8 +99,11 @@ export default function Register() {
       <h1>Crear mi cuenta</h1>
       <form onSubmit={onSubmit} className="card">
         <label>Nombre completo<input value={f.nombre} onChange={set('nombre')} required /></label>
-        <label>Correo<input type="email" value={f.email} onChange={set('email')} required /></label>
-        <label>Contraseña<input type="password" minLength={8} value={f.password} onChange={set('password')} required /></label>
+        <label>Correo<input type="email" value={f.email} onChange={set('email')} required autoComplete="email" /></label>
+        <PasswordInput label="Contraseña" value={f.password} onChange={set('password')} minLength={8} required autoComplete="new-password" />
+        <p className="hint" style={{ marginTop: '-.6rem' }}>Mínimo 8 caracteres.</p>
+        <PasswordInput label="Repite la contraseña" value={f.password2} onChange={set('password2')} minLength={8} required autoComplete="new-password" />
+        {f.password2 && f.password !== f.password2 && <p className="err" role="alert" style={{ marginTop: '-.6rem' }}>Las contraseñas no coinciden.</p>}
         <label>Fecha de nacimiento<input type="date" value={f.nacimiento} onChange={set('nacimiento')} required /></label>
         <label>Teléfono<input value={f.telefono} onChange={set('telefono')} /></label>
         <label>Programa de interés
