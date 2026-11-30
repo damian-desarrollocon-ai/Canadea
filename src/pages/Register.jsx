@@ -4,10 +4,12 @@ import { supabase, demoMode } from '../supabase'
 import Logo from '../Logo'
 import FaceCapture from '../components/FaceCapture'
 import PasswordInput from '../components/PasswordInput'
+import { NOMBRES } from '../lib/docs'
 
 const MAX_MB = 10
 const TIPOS = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
-const required = [['pasaporte', 'Pasaporte'], ['cv', 'CV'], ['ine', 'INE']]
+const documentos = [['pasaporte', 'Pasaporte'], ['cv', 'CV'], ['ine', 'INE']]
+const BASE = ['pasaporte', 'cv', 'ine', 'rostro']
 
 function validar(file) {
   if (!file) return null
@@ -22,6 +24,7 @@ export default function Register() {
   const [consent, setConsent] = useState(false)
   const [status, setStatus] = useState('')
   const [folio, setFolio] = useState('')
+  const [faltan, setFaltan] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const set = k => e => setF({ ...f, [k]: e.target.value })
@@ -33,7 +36,6 @@ export default function Register() {
     if (f.password !== f.password2) return setError('Las contraseñas no coinciden.')
     const problema = Object.values(files).map(validar).find(Boolean)
     if (problema) return setError(problema)
-    if (!files.rostro) return setError('Falta la foto de tu rostro. Usa el botón para tomarla.')
     if (demoMode) return setStatus('ok')
     setLoading(true)
     try {
@@ -69,11 +71,16 @@ export default function Register() {
         const { error: dErr } = await supabase.from('documents').insert({ application_id: app.id, doc_type: key, file_path: path })
         if (dErr) throw dErr
       }
+      const subidos = new Set([...ya, ...Object.keys(files).filter(k => files[k])])
+      setFaltan(BASE.filter(k => !subidos.has(k)))
       setFolio(app.folio)
       setStatus('ok')
     } catch (err) {
       console.error(err)
-      setError(/already registered/i.test(err.message) ? 'Este correo ya tiene una cuenta. Ingresa con tu contraseña.' : 'No pudimos completar tu registro. Revisa tus datos e intenta de nuevo.')
+      const m = err.message || ''
+      setError(/already registered/i.test(m) ? 'Este correo ya tiene una cuenta. Ingresa con tu contraseña.'
+        : /signups not allowed/i.test(m) ? 'El registro está temporalmente cerrado. Escríbenos y te ayudamos.'
+        : 'No pudimos completar tu registro. Revisa tus datos e intenta de nuevo.')
     } finally { setLoading(false) }
   }
 
@@ -81,6 +88,7 @@ export default function Register() {
     <section className="wrap narrow">
       <h1>Registro recibido</h1>
       {folio && <p>Tu folio es <b>{folio}</b>. Guárdalo: lo necesitas para consultar tu avance.</p>}
+      {faltan.length > 0 && <p>Aún te falta subir: <b>{faltan.map(k => NOMBRES[k]).join(', ')}</b>. Puedes hacerlo cuando quieras desde tu panel.</p>}
       <p>Revisaremos tus documentos y te avisaremos por correo.</p>
       <Link className="btn" to="/cuenta">Ir a mi panel</Link>
     </section>
@@ -110,8 +118,8 @@ export default function Register() {
           <select value={f.programa} onChange={set('programa')}><option value="temporal">Trabajo temporal</option><option value="permanente">Con permanencia</option></select>
         </label>
         <h3>Tus documentos</h3>
-        <p className="hint">PDF, JPG, PNG o WEBP. Máximo {MAX_MB} MB por archivo.</p>
-        {required.map(([k, l]) => <label key={k}>{l}<input type="file" accept=".pdf,image/*" onChange={setFile(k)} required /></label>)}
+        <p className="hint">Puedes subir tus documentos ahora o después, desde tu panel. PDF, JPG, PNG o WEBP, máximo {MAX_MB} MB por archivo.</p>
+        {documentos.map(([k, l]) => <label key={k}>{l} (opcional ahora)<input type="file" accept=".pdf,image/*" onChange={setFile(k)} /></label>)}
         <FaceCapture onCapture={file => setFiles(prev => ({ ...prev, rostro: file }))} />
         <label>Permiso de trabajo (si ya cuentas con uno)<input type="file" accept=".pdf,image/*" onChange={setFile('permiso')} /></label>
         <label className="check">

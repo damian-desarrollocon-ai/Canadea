@@ -92,6 +92,7 @@ export default function Candidates({ apps, companies, sel, setSel, reload }) {
             {rows.map(a => {
               const pend = a.documents.filter(d => d.status === 'pendiente').length
               const apr = a.documents.filter(d => d.status === 'aprobado').length
+              const falt = ['pasaporte', 'cv', 'ine', 'rostro'].filter(t => !a.documents.some(d => d.doc_type === t)).length
               return (
                 <tr key={a.id} className="click" onClick={() => setSel(a.id)}>
                   <td>{a.folio}</td>
@@ -99,7 +100,7 @@ export default function Candidates({ apps, companies, sel, setSel, reload }) {
                   <td className="hide-sm">{a.program === 'permanente' ? 'Permanencia' : 'Temporal'}</td>
                   <td><span className="chip">{labelEtapa(a.stage)}</span></td>
                   <td className="hide-sm">{empresa(a.company_id) || '—'}</td>
-                  <td>{apr}/{a.documents.length}{pend > 0 && <span className="badge">{pend}</span>}</td>
+                  <td>{apr}/{a.documents.length}{pend > 0 && <span className="badge">{pend}</span>}{falt > 0 && <span className="chip" style={{ marginLeft: '.4rem' }}>Faltan {falt}</span>}</td>
                   <td className="hide-sm">{fecha(a.created_at)}</td>
                 </tr>
               )

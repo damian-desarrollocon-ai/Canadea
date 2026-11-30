@@ -5,6 +5,7 @@ import { agency, stages } from '../brand'
 import { subirArchivo, validarArchivo } from '../files'
 import { nombreDoc, ESTADOS, fecha, abrirDocumento } from '../lib/docs'
 import PasswordInput from '../components/PasswordInput'
+import FaceCapture from '../components/FaceCapture'
 import '../dashboard.css'
 
 const SELECT = `id, folio, stage, program, created_at,
@@ -23,7 +24,7 @@ const PASOS = {
   propuesta: 'Revisa tu correo: la empresa interesada te enviará su propuesta laboral y sus condiciones.',
   viaje: 'Estamos coordinando tu viaje. Aquí verás los datos de tu vuelo cuando estén asignados.',
 }
-const TIPOS_BASE = ['pasaporte', 'cv', 'ine', 'rostro', 'permiso']
+const OBLIGATORIOS = ['pasaporte', 'cv', 'ine', 'rostro']
 const label = k => stages.find(s => s.key === k)?.label || k
 
 export default function MiCuenta() {
@@ -116,8 +117,9 @@ export default function MiCuenta() {
   const pct = Math.round(((idx + 1) / stages.length) * 100)
   const aCorregir = app.documents.filter(d => d.status === 'rechazado')
   const extras = (app.extra_document_requests || []).filter(x => !x.fulfilled)
-  const faltantes = TIPOS_BASE.filter(t => !app.documents.some(d => d.doc_type === t))
-  const pendientes = aCorregir.length + extras.length
+  const faltantes = ['permiso'].filter(t => !app.documents.some(d => d.doc_type === t))
+  const porSubir = OBLIGATORIOS.filter(t => !app.documents.some(d => d.doc_type === t))
+  const pendientes = aCorregir.length + extras.length + porSubir.length
   const training = app.trainings?.[0]
   const flight = app.flights?.[0]
   const puedeReemplazar = d => d.status === 'rechazado' || d.status === 'pendiente'
@@ -151,7 +153,7 @@ export default function MiCuenta() {
           <div>
             {pendientes > 0 && (
               <div className="alert bad">
-                <span>Tienes {pendientes} {pendientes === 1 ? 'documento' : 'documentos'} por atender.</span>
+                <span>Tienes {pendientes} {pendientes === 1 ? 'documento' : 'documentos'} por atender{porSubir.length > 0 && <>: te falta subir {porSubir.map(nombreDoc).join(', ')}</>}.</span>
                 <button className="btn small" onClick={() => setTab('documentos')}>Ver documentos</button>
               </div>
             )}
@@ -197,6 +199,20 @@ export default function MiCuenta() {
 
       {tab === 'documentos' && (
         <>
+          {porSubir.length > 0 && (
+            <div className="card">
+              <h3>Documentos por subir</h3>
+              <p className="help">Aún no has subido estos documentos. Puedes hacerlo ahora o más tarde.</p>
+              {porSubir.map(t => (
+                <div className="doc" key={t}>
+                  <div><b>{nombreDoc(t)}</b></div>
+                  {t === 'rostro'
+                    ? <FaceCapture onCapture={f => agregar('rostro', f)} />
+                    : <label className="filebtn">Subir<input type="file" accept=".pdf,image/*" disabled={busy} onChange={e => agregar(t, e.target.files[0])} /></label>}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="card">
             <h3>Mis documentos</h3>
             {app.documents.map(d => (
