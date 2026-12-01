@@ -4,54 +4,97 @@ import { useAuth } from '../auth'
 import { stages } from '../brand'
 import { validarArchivo } from '../files'
 import { nombreDoc, ESTADOS, fecha, abrirDocumento } from '../lib/docs'
+import { enviarCorreo } from '../lib/email'
 
-const TIPOS = ['pasaporte', 'cv', 'ine', 'rostro', 'permiso']
+const TIPOS = ['pasaporte', 'cv', 'ine_anverso', 'ine_reverso', 'rostro', 'permiso']
 const labelEtapa = k => stages.find(s => s.key === k)?.label || k
+const extension = f => (f.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '')
 
 export default function CandidateDetail({ app: a, companies, reload, onBack }) {
   const { session, role } = useAuth()
   const [msg, setMsg] = useState(null)
+  const [notificar, setNotificar] = useState(true)
   const c = a.candidates || {}
+  const carpeta = c.user_id || 'pre/' + c.id
   const flash = (text, ok = true) => setMsg({ text, ok })
   const vals = e => { e.preventDefault(); return Object.fromEntries(new FormData(e.target)) }
-  async function run(promise, ok) {
+  const abrir = path => abrirDocumento(path).catch(() => flash('No se pudo abrir el documento.', false))
+
+  // Envía el correo si el aviso está activado; devuelve un texto para el mensaje en pantalla
+  async function avisar(template, data) {
+    if (!notificar) return ''
+    const r = await enviarCorreo(template, a, data)
+    return r.ok ? ' Correo enviado al candidato.' : ` (${r.motivo})`
+  }
+  async function run(promise, ok, despues) {
     const { error } = await promise
     if (error) { console.error(error); flash('No se pudo guardar: ' + error.message, false); return false }
-    flash(ok); await reload(); return true
+    const extra = despues ? await despues() : ''
+    flash(ok + extra); await reload(); return true
   }
-  const upsert = (table, cur, values, ok) => run(
-    cur ? supabase.from(table).update(values).eq('id', cur.id) : supabase.from(table).insert({ application_id: a.id, ...values }), ok)
+  const upsert = (table, cur, values, ok, despues) => run(
+    cur ? supabase.from(table).update(values).eq('id', cur.id) : supabase.from(table).insert({ application_id: a.id, ...values }), ok, despues)
 
   async function setStage(stage) {
     const { error } = await supabase.from('applications').update({ stage }).eq('id', a.id)
     if (error) return flash('No se pudo cambiar la etapa: ' + error.message, false)
     await supabase.from('application_status_history').insert({ application_id: a.id, stage, changed_by: session.user.id })
-    flash('Etapa actualizada. Recuerda avisar al candidato por correo.'); await reload()
+    const extra = await avisar('etapa', { etapa: labelEtapa(stage) })
+    flash('Etapa actualizada.' + extra); await reload()
   }
-  const saveApp = e => { const f = vals(e); run(supabase.from('applications').update({ program: f.programa, job_title: f.vacante || null, company_id: f.empresa || null }).eq('id', a.id), 'Datos del proceso guardados.') }
+  const saveApp = e => {
+    const f = vals(e)
+    const cambio = f.vacante && f.vacante !== (a.job_title || '')
+    const empresa = companies.find(x => x.id === f.empresa)?.name || ''
+    run(supabase.from('applications').update({ program: f.programa, job_title: f.vacante || null, company_id: f.empresa || null }).eq('id', a.id),
+      'Datos del proceso guardados.', cambio ? () => avisar('vacante', { vacante: f.vacante, empresa }) : null)
+  }
   const saveCand = e => { const f = vals(e); run(supabase.from('candidates').update({ full_name: f.nombre, email: f.email || null, phone: f.telefono || null, birth_date: f.nacimiento }).eq('id', c.id), 'Datos personales guardados.') }
+
   const review = (d, status, motivo = null) => run(
     supabase.from('documents').update({ status, reject_reason: motivo, reviewed_by: session.user.id, updated_at: new Date().toISOString() }).eq('id', d.id),
-    status === 'aprobado' ? 'Documento aprobado.' : 'Documento rechazado.')
+    status === 'aprobado' ? 'Documento verificado.' : 'Documento rechazado.',
+    () => avisar(status === 'aprobado' ? 'documento_aprobado' : 'documento_rechazado', { documento: nombreDoc(d.doc_type), motivo }))
   const rechazar = d => { const m = window.prompt('Motivo del rechazo (lo verá el candidato):'); if (m) review(d, 'rechazado', m) }
-  const ver = d => abrirDocumento(d.file_path).catch(() => flash('No se pudo abrir el documento.', false))
 
+  async function subirArchivo(file, nombre) {
+    const problema = validarArchivo(file); if (problema) { flash(problema, false); return null }
+    const path = `${carpeta}/${nombre}-${Date.now()}.${extension(file)}`
+    const up = await supabase.storage.from('documentos').upload(path, file, { contentType: file.type })
+    if (up.error) { flash('No se pudo subir: ' + up.error.message, false); return null }
+    return path
+  }
   async function subir(e) {
     const form = e.target; const f = vals(e)
-    const problema = validarArchivo(f.archivo); if (problema) return flash(problema, false)
-    const ext = (f.archivo.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '')
-    const path = `${c.user_id || 'pre/' + c.id}/${f.tipo}-${Date.now()}.${ext}`
-    const up = await supabase.storage.from('documentos').upload(path, f.archivo, { contentType: f.archivo.type })
-    if (up.error) return flash('No se pudo subir: ' + up.error.message, false)
+    const path = await subirArchivo(f.archivo, f.tipo); if (!path) return
     if (await run(supabase.from('documents').insert({ application_id: a.id, doc_type: f.tipo, file_path: path }), 'Documento subido.')) form.reset()
   }
-  const askExtra = e => { const form = e.target; const f = vals(e); run(supabase.from('extra_document_requests').insert({ application_id: a.id, doc_type: f.tipo, note: f.nota || null }), 'Documento adicional solicitado.').then(ok => ok && form.reset()) }
-  const saveTraining = e => { const f = vals(e); upsert('trainings', a.trainings?.[0], { start_date: f.fecha, location: f.lugar, details: f.detalle, company_id: a.company_id }, 'Capacitación guardada.') }
-  const saveFlight = e => { const f = vals(e); upsert('flights', a.flights?.[0], { route: f.ruta, flight_date: f.fecha, airline: f.aerolinea || null }, 'Vuelo guardado.') }
+  async function copiaVerificada(d, file) {
+    const path = await subirArchivo(file, 'verificado-' + d.doc_type); if (!path) return
+    run(supabase.from('documents').update({ verified_path: path, verified_at: new Date().toISOString(), verified_by: session.user.id }).eq('id', d.id),
+      'Copia verificada guardada. El candidato verá esta versión.')
+  }
+
+  const askExtra = e => {
+    const form = e.target; const f = vals(e)
+    run(supabase.from('extra_document_requests').insert({ application_id: a.id, doc_type: f.tipo, note: f.nota || null }), 'Documento adicional solicitado.',
+      () => avisar('documentos_adicionales', { documento: f.tipo, nota: f.nota })).then(ok => ok && form.reset())
+  }
+  const saveTraining = e => { const f = vals(e); upsert('trainings', a.trainings?.[0], { start_date: f.fecha, location: f.lugar, details: f.detalle, company_id: a.company_id }, 'Capacitación guardada.', () => avisar('capacitacion', { fecha: fecha(f.fecha), lugar: f.lugar, detalle: f.detalle })) }
+  const saveFlight = e => { const f = vals(e); upsert('flights', a.flights?.[0], { route: f.ruta, flight_date: f.fecha, airline: f.aerolinea || null }, 'Vuelo guardado.', () => avisar('vuelo', { ruta: f.ruta, fecha: fecha(f.fecha), aerolinea: f.aerolinea })) }
   const addNote = e => { const form = e.target; const f = vals(e); run(supabase.from('admin_notes').insert({ application_id: a.id, author: session.user.id, body: f.nota }), 'Nota agregada.').then(ok => ok && form.reset()) }
+  async function enviarLibre(e) {
+    const form = e.target; const f = vals(e)
+    const r = await enviarCorreo('libre', a, { asunto: f.asunto, mensaje: f.mensaje })
+    flash(r.ok ? 'Correo enviado.' : r.motivo, r.ok); if (r.ok) form.reset()
+  }
+
   async function borrar() {
-    if (window.prompt(`Esto elimina el registro de ${c.full_name} y todo su avance. Escribe ELIMINAR para confirmar:`) !== 'ELIMINAR') return
-    const { error } = await supabase.from('candidates').delete().eq('id', c.id)
+    if (window.prompt(`Esto elimina el registro de ${c.full_name}, su avance y sus documentos. Escribe ELIMINAR para confirmar:`) !== 'ELIMINAR') return
+    const cuenta = c.user_id ? window.confirm('¿Eliminar también su cuenta de acceso al sitio?\n\nAceptar: se borra la cuenta (podrá registrarse de nuevo con el mismo correo).\nCancelar: se conserva la cuenta.') : false
+    const rutas = [...new Set(a.documents.flatMap(d => [d.file_path, d.verified_path]).filter(Boolean))]
+    if (rutas.length) { const { error } = await supabase.storage.from('documentos').remove(rutas); if (error) console.error(error) }
+    const { error } = await supabase.rpc('eliminar_candidato', { p_candidate_id: c.id, p_borrar_cuenta: cuenta })
     if (error) return flash('No se pudo eliminar: ' + error.message, false)
     await reload(); onBack()
   }
@@ -69,10 +112,15 @@ export default function CandidateDetail({ app: a, companies, reload, onBack }) {
           <p className="dash-sub">{a.folio} · registrado el {fecha(a.created_at)}{!c.user_id && ' · sin cuenta en el sitio'}</p>
         </div>
         <div className="acts" style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
-          {c.email && <a className="btn sec small" href={`mailto:${c.email}?subject=${encodeURIComponent('Tu proceso en Canadea · ' + a.folio)}`}>Enviar correo</a>}
+          {c.email && <a className="btn sec small" href={`mailto:${c.email}?subject=${encodeURIComponent('Tu proceso en Canadea · ' + a.folio)}`}>Abrir en mi correo</a>}
           {tel && <a className="btn sec small" href={`https://wa.me/${tel}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+          {role === 'admin' && <button className="btn danger small" onClick={borrar}>Eliminar registro</button>}
         </div>
       </div>
+      <label className="check" style={{ marginBottom: '1rem' }}>
+        <input type="checkbox" checked={notificar} disabled={!c.email} onChange={e => setNotificar(e.target.checked)} />
+        Avisar al candidato por correo cuando haga cambios{!c.email && ' (no tiene correo registrado)'}
+      </label>
       {msg && <p className={'alert ' + (msg.ok ? 'ok' : 'bad')} role="status">{msg.text}</p>}
 
       <div className="grid2">
@@ -83,14 +131,21 @@ export default function CandidateDetail({ app: a, companies, reload, onBack }) {
               <div className="doc" key={d.id}>
                 <div><b>{nombreDoc(d.doc_type)}</b> <span className={'tag ' + d.status}>{ESTADOS[d.status]}</span><div className="meta">{fecha(d.updated_at)}</div></div>
                 <div className="acts">
-                  <button className="mini" onClick={() => ver(d)}>Ver</button>
-                  <button className="mini" onClick={() => review(d, 'aprobado')}>Aprobar</button>
+                  <button className="mini" onClick={() => abrir(d.file_path)}>Ver original</button>
+                  {d.status === 'aprobado' && d.verified_path && d.verified_path !== d.file_path && <button className="mini" onClick={() => abrir(d.verified_path)}>Ver verificado</button>}
+                  <button className="mini" onClick={() => review(d, 'aprobado')}>Verificar</button>
                   <button className="mini" onClick={() => rechazar(d)}>Rechazar</button>
+                  {d.status === 'aprobado' && (
+                    <label className="filebtn">Copia verificada
+                      <input type="file" accept=".pdf,image/*" onChange={e => e.target.files[0] && copiaVerificada(d, e.target.files[0])} />
+                    </label>
+                  )}
                 </div>
                 {d.reject_reason && <small>Motivo: {d.reject_reason}</small>}
               </div>
             ))}
             {a.documents.length === 0 && <p className="help">Sin documentos.</p>}
+            <p className="help">Al verificar un documento, el candidato verá solo la versión verificada. Si subes una copia verificada, verá esa en lugar de la original.</p>
             <form onSubmit={subir} style={{ marginTop: '1rem' }}>
               <h3>Subir documento en nombre del candidato</h3>
               <div className="row2">
@@ -150,11 +205,18 @@ export default function CandidateDetail({ app: a, companies, reload, onBack }) {
             </select>
           </div>
           <form className="card" onSubmit={saveApp}>
-            <h3>Proceso</h3>
+            <h3>Proceso y vacante</h3>
             <label>Programa<select name="programa" defaultValue={a.program || 'temporal'}><option value="temporal">Trabajo temporal</option><option value="permanente">Con permanencia</option></select></label>
             <label>Empresa asignada<select name="empresa" defaultValue={a.company_id || ''}><option value="">Sin asignar</option>{companies.filter(x => x.active).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-            <label>Vacante<input name="vacante" defaultValue={a.job_title || ''} /></label>
+            <label>Vacante a ocupar o postulada<input name="vacante" defaultValue={a.job_title || ''} placeholder="Ej. Operador agrícola, Ontario" /></label>
             <button className="btn small">Guardar</button>
+          </form>
+          <form className="card" onSubmit={enviarLibre}>
+            <h3>Enviar un correo</h3>
+            <p className="help">Sale desde el correo oficial de Canadea con su diseño.</p>
+            <label>Asunto<input name="asunto" required /></label>
+            <label>Mensaje<textarea name="mensaje" rows="4" required style={{ width: '100%', padding: '.6rem', border: '1px solid #b9c3cf', borderRadius: 6, font: 'inherit' }} /></label>
+            <button className="btn small" disabled={!c.email}>Enviar</button>
           </form>
           <div className="card">
             <h3>Notas internas</h3>
@@ -167,7 +229,6 @@ export default function CandidateDetail({ app: a, companies, reload, onBack }) {
             <ul className="hist">{historial.map(h => <li key={h.id}>{labelEtapa(h.stage)}<span>{fecha(h.changed_at)}</span></li>)}</ul>
             {historial.length === 0 && <p className="help">Sin movimientos todavía.</p>}
           </div>
-          {role === 'admin' && <div className="card"><h3>Zona de riesgo</h3><button className="btn danger small" onClick={borrar}>Eliminar registro</button></div>}
         </div>
       </div>
     </>

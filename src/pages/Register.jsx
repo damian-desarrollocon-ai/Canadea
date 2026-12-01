@@ -8,8 +8,8 @@ import { NOMBRES } from '../lib/docs'
 
 const MAX_MB = 10
 const TIPOS = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
-const documentos = [['pasaporte', 'Pasaporte'], ['cv', 'CV'], ['ine', 'INE']]
-const BASE = ['pasaporte', 'cv', 'ine', 'rostro']
+const documentos = [['pasaporte', 'Pasaporte'], ['cv', 'CV'], ['ine_anverso', 'INE (anverso, la parte con tu foto)'], ['ine_reverso', 'INE (reverso)']]
+const BASE = ['pasaporte', 'cv', 'ine_anverso', 'ine_reverso', 'rostro']
 
 function validar(file) {
   if (!file) return null

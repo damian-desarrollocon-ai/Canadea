@@ -3,7 +3,7 @@ import { supabase } from '../supabase'
 
 export const APP_SELECT = `id, folio, stage, program, job_title, company_id, created_at,
   candidates(id, user_id, full_name, email, phone, birth_date),
-  documents(id, doc_type, status, reject_reason, file_path, updated_at),
+  documents(id, doc_type, status, reject_reason, file_path, verified_path, updated_at),
   flights(id, route, flight_date, airline),
   trainings(id, start_date, location, details),
   extra_document_requests(id, doc_type, note, fulfilled),

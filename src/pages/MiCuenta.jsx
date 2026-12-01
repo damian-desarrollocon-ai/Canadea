@@ -5,13 +5,14 @@ import { agency, stages } from '../brand'
 import { subirArchivo, validarArchivo } from '../files'
 import { nombreDoc, ESTADOS, fecha, abrirDocumento } from '../lib/docs'
 import PasswordInput from '../components/PasswordInput'
+import { useAuth } from '../auth'
 import FaceCapture from '../components/FaceCapture'
 import '../dashboard.css'
 
-const SELECT = `id, folio, stage, program, created_at,
+const SELECT = `id, folio, stage, program, job_title, created_at,
   candidates(id, full_name, email, phone, birth_date),
   companies(name),
-  documents(id, doc_type, status, reject_reason, file_path, updated_at),
+  documents(id, doc_type, status, reject_reason, file_path, verified_path, updated_at),
   flights(route, flight_date, airline),
   trainings(start_date, location, details),
   extra_document_requests(id, doc_type, note, fulfilled),
@@ -24,10 +25,11 @@ const PASOS = {
   propuesta: 'Revisa tu correo: la empresa interesada te enviará su propuesta laboral y sus condiciones.',
   viaje: 'Estamos coordinando tu viaje. Aquí verás los datos de tu vuelo cuando estén asignados.',
 }
-const OBLIGATORIOS = ['pasaporte', 'cv', 'ine', 'rostro']
+const OBLIGATORIOS = ['pasaporte', 'cv', 'ine_anverso', 'ine_reverso', 'rostro']
 const label = k => stages.find(s => s.key === k)?.label || k
 
 export default function MiCuenta() {
+  const { avatarUrl } = useAuth()
   const [app, setApp] = useState(undefined)
   const [tab, setTab] = useState('resumen')
   const [msg, setMsg] = useState(null)
@@ -67,7 +69,7 @@ export default function MiCuenta() {
     const { error } = await supabase.from('documents').insert({ application_id: app.id, doc_type: tipo, file_path: path }); if (error) throw error
     setNuevoTipo('')
   }, 'Documento agregado.')
-  const ver = d => abrirDocumento(d.file_path).catch(() => flash('No se pudo abrir el documento.', false))
+  const ver = d => abrirDocumento(d.status === 'aprobado' ? (d.verified_path || d.file_path) : d.file_path).catch(() => flash('No se pudo abrir el documento.', false))
 
   const guardarDatos = e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target))
@@ -127,9 +129,14 @@ export default function MiCuenta() {
   return (
     <section className="wrap dash">
       <div className="dash-head">
-        <div>
-          <h1>Hola, {c.full_name?.split(' ')[0]}</h1>
-          <p className="dash-sub">Bienvenido a tu panel de Canadea. Aquí das seguimiento a tu proceso.</p>
+        <div className="who">
+          {avatarUrl
+            ? <img className="avatar lg" src={avatarUrl} alt="Tu foto de perfil" />
+            : <span className="avatar lg" aria-hidden="true">{(c.full_name || '?').charAt(0).toUpperCase()}</span>}
+          <div>
+            <h1>Hola, {c.full_name?.split(' ')[0]}</h1>
+            <p className="dash-sub">Bienvenido a tu panel de Canadea. Aquí das seguimiento a tu proceso.</p>
+          </div>
         </div>
         <div className="card" style={{ margin: 0, padding: '.7rem 1rem' }}>
           <span className="muted">Tu folio</span><br />
@@ -178,6 +185,7 @@ export default function MiCuenta() {
             <div className="card">
               <h3>Tu proceso</h3>
               <p className="help">Programa: <b>{app.program === 'permanente' ? 'Con permanencia' : 'Trabajo temporal'}</b></p>
+              <p className="help">Vacante: <b>{app.job_title || 'Por asignar'}</b></p>
               <p className="help">Empresa: <b>{app.companies?.name || 'Aún sin asignar'}</b></p>
               <p className="help">Registro: <b>{fecha(app.created_at)}</b></p>
             </div>
@@ -219,7 +227,7 @@ export default function MiCuenta() {
               <div className="doc" key={d.id}>
                 <div>
                   <b>{nombreDoc(d.doc_type)}</b> <span className={'tag ' + d.status}>{ESTADOS[d.status]}</span>
-                  <div className="meta">Actualizado: {fecha(d.updated_at)}</div>
+                  <div className="meta">{d.status === 'aprobado' ? 'Verificado por Canadea · ' : 'Actualizado: '}{fecha(d.updated_at)}</div>
                 </div>
                 <div className="acts">
                   <button type="button" className="mini" onClick={() => ver(d)}>Ver</button>

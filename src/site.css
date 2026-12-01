@@ -270,3 +270,10 @@ html{scroll-behavior:smooth}
 .pw-eye{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);display:flex;background:none;border:0;padding:.5rem;cursor:pointer;color:#5b6b64;border-radius:6px}
 .pw-eye:hover{color:var(--pino)}
 .pw-eye:focus-visible{outline:3px solid var(--trigo)}
+
+/* Foto de perfil */
+.avatar{display:inline-grid;place-items:center;border-radius:50%;object-fit:cover;background:var(--pino);color:#fff;font:600 1.5rem Newsreader,Georgia,serif;flex:none}
+.avatar.lg{width:64px;height:64px}
+.avatar.sm{width:28px;height:28px;font-size:.9rem}
+.who{display:flex;gap:1rem;align-items:center}
+.site-me{display:inline-flex;align-items:center;gap:.5rem}

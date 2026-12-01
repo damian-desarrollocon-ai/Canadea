@@ -15,7 +15,7 @@ import './site.css'
 const pending = v => v || 'por confirmar'
 
 function HeaderActions() {
-  const { session, role, signOut } = useAuth()
+  const { session, role, avatarUrl, signOut } = useAuth()
   if (!session) return (
     <div className="site-actions">
       <NavLink to="/login" className="site-link">Ingresar</NavLink>
@@ -25,7 +25,7 @@ function HeaderActions() {
   return (
     <div className="site-actions">
       {isStaff(role) && <NavLink to="/admin" className="site-link">Panel</NavLink>}
-      <NavLink to="/cuenta" className="site-link">Mi cuenta</NavLink>
+      <NavLink to="/cuenta" className="site-link site-me">{avatarUrl && <img className="avatar sm" src={avatarUrl} alt="" />}Mi cuenta</NavLink>
       <button className="btn small" onClick={signOut}>Salir</button>
     </div>
   )

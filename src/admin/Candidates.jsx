@@ -92,7 +92,7 @@ export default function Candidates({ apps, companies, sel, setSel, reload }) {
             {rows.map(a => {
               const pend = a.documents.filter(d => d.status === 'pendiente').length
               const apr = a.documents.filter(d => d.status === 'aprobado').length
-              const falt = ['pasaporte', 'cv', 'ine', 'rostro'].filter(t => !a.documents.some(d => d.doc_type === t)).length
+              const falt = ['pasaporte', 'cv', 'ine_anverso', 'ine_reverso', 'rostro'].filter(t => !a.documents.some(d => d.doc_type === t)).length
               return (
                 <tr key={a.id} className="click" onClick={() => setSel(a.id)}>
                   <td>{a.folio}</td>
