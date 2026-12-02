@@ -7,6 +7,7 @@ import { nombreDoc, ESTADOS, fecha, abrirDocumento } from '../lib/docs'
 import PasswordInput from '../components/PasswordInput'
 import { useAuth } from '../auth'
 import FaceCapture from '../components/FaceCapture'
+import DocPicker from '../components/DocPicker'
 import '../dashboard.css'
 
 const SELECT = `id, folio, stage, program, job_title, created_at,
@@ -216,7 +217,7 @@ export default function MiCuenta() {
                   <div><b>{nombreDoc(t)}</b></div>
                   {t === 'rostro'
                     ? <FaceCapture onCapture={f => agregar('rostro', f)} />
-                    : <label className="filebtn">Subir<input type="file" accept=".pdf,image/*" disabled={busy} onChange={e => agregar(t, e.target.files[0])} /></label>}
+                    : <DocPicker label="Subir archivo" nombre={t} disabled={busy} onFile={f => agregar(t, f)} />}
                 </div>
               ))}
             </div>
@@ -232,9 +233,7 @@ export default function MiCuenta() {
                 <div className="acts">
                   <button type="button" className="mini" onClick={() => ver(d)}>Ver</button>
                   {puedeReemplazar(d) && (
-                    <label className="filebtn">{d.status === 'rechazado' ? 'Subir de nuevo' : 'Reemplazar'}
-                      <input type="file" accept=".pdf,image/*" disabled={busy} onChange={e => reemplazar(d, e.target.files[0])} />
-                    </label>
+                    <DocPicker label={d.status === 'rechazado' ? 'Subir de nuevo' : 'Reemplazar'} nombre={d.doc_type} disabled={busy} onFile={f => reemplazar(d, f)} />
                   )}
                 </div>
                 {d.status === 'rechazado' && d.reject_reason && <small>Motivo: {d.reject_reason}</small>}
@@ -249,9 +248,7 @@ export default function MiCuenta() {
               {extras.map(x => (
                 <div className="doc" key={x.id}>
                   <div><b>{nombreDoc(x.doc_type)}</b><div className="meta">{x.note}</div></div>
-                  <label className="filebtn">Subir
-                    <input type="file" accept=".pdf,image/*" disabled={busy} onChange={e => cumplir(x, e.target.files[0])} />
-                  </label>
+                  <DocPicker label="Subir" nombre={x.doc_type} disabled={busy} onFile={f => cumplir(x, f)} />
                 </div>
               ))}
             </div>
@@ -266,9 +263,7 @@ export default function MiCuenta() {
                   <option value="">Elige el documento</option>
                   {faltantes.map(t => <option key={t} value={t}>{nombreDoc(t)}</option>)}
                 </select>
-                <label className="filebtn" style={{ opacity: nuevoTipo ? 1 : 0.5 }}>Elegir archivo
-                  <input type="file" accept=".pdf,image/*" disabled={busy || !nuevoTipo} onChange={e => agregar(nuevoTipo, e.target.files[0])} />
-                </label>
+                <DocPicker label="Elegir archivo" nombre={nuevoTipo || 'documento'} disabled={busy || !nuevoTipo} onFile={f => agregar(nuevoTipo, f)} />
               </div>
             </div>
           )}

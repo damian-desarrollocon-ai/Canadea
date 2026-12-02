@@ -4,6 +4,7 @@ import { supabase, demoMode } from '../supabase'
 import Logo from '../Logo'
 import FaceCapture from '../components/FaceCapture'
 import PasswordInput from '../components/PasswordInput'
+import DocPicker from '../components/DocPicker'
 import { NOMBRES } from '../lib/docs'
 
 const MAX_MB = 10
@@ -119,9 +120,19 @@ export default function Register() {
         </label>
         <h3>Tus documentos</h3>
         <p className="hint">Puedes subir tus documentos ahora o después, desde tu panel. PDF, JPG, PNG o WEBP, máximo {MAX_MB} MB por archivo.</p>
-        {documentos.map(([k, l]) => <label key={k}>{l} (opcional ahora)<input type="file" accept=".pdf,image/*" onChange={setFile(k)} /></label>)}
+        {documentos.map(([k, l]) => (
+          <div className="doc-field" key={k}>
+            <span className="fc-label">{l} (opcional ahora)</span>
+            <DocPicker nombre={k} onFile={file => setFiles(prev => ({ ...prev, [k]: file }))} />
+            {files[k] && <span className="help"> ✓ {files[k].name}</span>}
+          </div>
+        ))}
         <FaceCapture onCapture={file => setFiles(prev => ({ ...prev, rostro: file }))} />
-        <label>Permiso de trabajo (si ya cuentas con uno)<input type="file" accept=".pdf,image/*" onChange={setFile('permiso')} /></label>
+        <div className="doc-field">
+          <span className="fc-label">Permiso de trabajo (si ya cuentas con uno)</span>
+          <DocPicker nombre="permiso" onFile={file => setFiles(prev => ({ ...prev, permiso: file }))} />
+          {files.permiso && <span className="help"> ✓ {files.permiso.name}</span>}
+        </div>
         <label className="check">
           <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} required />
           Acepto el tratamiento de mis datos personales, incluidos mis documentos de identidad y la foto de mi rostro, conforme al <Link to="/privacidad">aviso de privacidad</Link> y los <Link to="/terminos">términos</Link>.

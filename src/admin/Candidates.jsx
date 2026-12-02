@@ -22,6 +22,9 @@ export default function Candidates({ apps, companies, sel, setSel, reload }) {
       && (!soloPend || a.documents.some(d => d.status === 'pendiente'))
   }), [apps, q, etapa, programa, soloPend])
 
+  const duplicado = a => apps.some(x => x.id !== a.id && (
+    (x.candidates?.email && a.candidates?.email && x.candidates.email.toLowerCase() === a.candidates.email.toLowerCase())
+    || (x.candidates?.full_name?.toLowerCase() === a.candidates?.full_name?.toLowerCase() && x.candidates?.birth_date === a.candidates?.birth_date)))
   const empresa = id => companies.find(c => c.id === id)?.name || ''
 
   function exportar() {
@@ -49,7 +52,7 @@ export default function Candidates({ apps, companies, sel, setSel, reload }) {
   }
 
   const actual = sel && apps.find(x => x.id === sel)
-  if (actual) return <CandidateDetail key={actual.id} app={actual} companies={companies} reload={reload} onBack={() => setSel(null)} />
+  if (actual) return <CandidateDetail key={actual.id} app={actual} todos={apps} companies={companies} reload={reload} onBack={() => setSel(null)} />
 
   return (
     <>
@@ -96,7 +99,7 @@ export default function Candidates({ apps, companies, sel, setSel, reload }) {
               return (
                 <tr key={a.id} className="click" onClick={() => setSel(a.id)}>
                   <td>{a.folio}</td>
-                  <td><b>{a.candidates?.full_name}</b><br /><small className="muted">{a.candidates?.email}</small></td>
+                  <td><b>{a.candidates?.full_name}</b>{duplicado(a) && <span className="chip" style={{ marginLeft: '.4rem' }}>¿Duplicado?</span>}<br /><small className="muted">{a.candidates?.email}</small></td>
                   <td className="hide-sm">{a.program === 'permanente' ? 'Permanencia' : 'Temporal'}</td>
                   <td><span className="chip">{labelEtapa(a.stage)}</span></td>
                   <td className="hide-sm">{empresa(a.company_id) || '—'}</td>

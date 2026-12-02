@@ -277,3 +277,11 @@ html{scroll-behavior:smooth}
 .avatar.sm{width:28px;height:28px;font-size:.9rem}
 .who{display:flex;gap:1rem;align-items:center}
 .site-me{display:inline-flex;align-items:center;gap:.5rem}
+
+/* Cámara para documentos */
+.docpick{display:inline-flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.docpick button.filebtn{font:500 .85rem "Public Sans",sans-serif}
+.doc-field{margin-bottom:1rem}
+.fc-frame{position:absolute;left:50%;top:50%;width:88%;aspect-ratio:3/2;transform:translate(-50%,-50%);border:3px solid var(--trigo);border-radius:12px;box-shadow:0 0 0 999px rgba(15,38,32,.72)}
+.mini.ok{background:var(--pino);color:#fff;border-color:var(--pino)}
+.mini.bad{color:var(--arce);border-color:var(--arce)}

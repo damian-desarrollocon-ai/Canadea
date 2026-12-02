@@ -10,7 +10,7 @@ const TIPOS = ['pasaporte', 'cv', 'ine_anverso', 'ine_reverso', 'rostro', 'permi
 const labelEtapa = k => stages.find(s => s.key === k)?.label || k
 const extension = f => (f.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '')
 
-export default function CandidateDetail({ app: a, companies, reload, onBack }) {
+export default function CandidateDetail({ app: a, companies, reload, onBack, todos = [] }) {
   const { session, role } = useAuth()
   const [msg, setMsg] = useState(null)
   const [notificar, setNotificar] = useState(true)
@@ -53,8 +53,8 @@ export default function CandidateDetail({ app: a, companies, reload, onBack }) {
 
   const review = (d, status, motivo = null) => run(
     supabase.from('documents').update({ status, reject_reason: motivo, reviewed_by: session.user.id, updated_at: new Date().toISOString() }).eq('id', d.id),
-    status === 'aprobado' ? 'Documento verificado.' : 'Documento rechazado.',
-    () => avisar(status === 'aprobado' ? 'documento_aprobado' : 'documento_rechazado', { documento: nombreDoc(d.doc_type), motivo }))
+    status === 'aprobado' ? 'Documento verificado.' : status === 'rechazado' ? 'Documento rechazado.' : 'Verificación retirada.',
+    () => (status === 'pendiente' ? '' : avisar(status === 'aprobado' ? 'documento_aprobado' : 'documento_rechazado', { documento: nombreDoc(d.doc_type), motivo })))
   const rechazar = d => { const m = window.prompt('Motivo del rechazo (lo verá el candidato):'); if (m) review(d, 'rechazado', m) }
 
   async function subirArchivo(file, nombre) {
@@ -64,9 +64,24 @@ export default function CandidateDetail({ app: a, companies, reload, onBack }) {
     if (up.error) { flash('No se pudo subir: ' + up.error.message, false); return null }
     return path
   }
+  // Borra el archivo del almacenamiento y el registro del documento
+  async function borrarDocumento(d) {
+    const rutas = [d.file_path, d.verified_path].filter(Boolean)
+    if (rutas.length) { const { error } = await supabase.storage.from('documentos').remove(rutas); if (error) console.error(error) }
+    return supabase.from('documents').delete().eq('id', d.id)
+  }
+  const eliminarDoc = d => {
+    if (!window.confirm(`¿Eliminar "${nombreDoc(d.doc_type)}"? Se borra el archivo y no se puede recuperar.`)) return
+    run(borrarDocumento(d), 'Documento eliminado.')
+  }
+  const origenDe = d => (!d.uploaded_by ? '' : d.uploaded_by === c.user_id ? 'Subido por el candidato' : 'Subido por el equipo')
+
   async function subir(e) {
     const form = e.target; const f = vals(e)
+    const previo = a.documents.find(d => d.doc_type === f.tipo)
+    if (previo && !window.confirm(`Ya existe un documento "${nombreDoc(f.tipo)}". ¿Reemplazarlo con este archivo? El anterior se eliminará.`)) return
     const path = await subirArchivo(f.archivo, f.tipo); if (!path) return
+    if (previo) await borrarDocumento(previo)
     if (await run(supabase.from('documents').insert({ application_id: a.id, doc_type: f.tipo, file_path: path }), 'Documento subido.')) form.reset()
   }
   async function copiaVerificada(d, file) {
@@ -99,6 +114,20 @@ export default function CandidateDetail({ app: a, companies, reload, onBack }) {
     await reload(); onBack()
   }
 
+  // Otros registros que parecen ser de la misma persona
+  const mismo = x => {
+    const o = x.candidates || {}
+    return (o.email && c.email && o.email.toLowerCase() === c.email.toLowerCase())
+      || (o.full_name?.toLowerCase() === c.full_name?.toLowerCase() && o.birth_date === c.birth_date)
+  }
+  const duplicados = todos.filter(x => x.id !== a.id && mismo(x))
+  async function unir(x) {
+    if (!window.confirm(`¿Traer a este registro los documentos y datos de ${x.candidates?.full_name} (${x.folio})? Ese otro registro se eliminará.`)) return
+    const { error } = await supabase.rpc('unir_registros', { p_origen_app: x.id, p_destino_app: a.id })
+    if (error) return flash('No se pudieron unir: ' + error.message, false)
+    flash('Registros unidos.'); await reload()
+  }
+
   let tel = (c.phone || '').replace(/\D/g, ''); if (tel.length === 10) tel = '52' + tel
   const historial = [...(a.application_status_history || [])].sort((x, y) => new Date(y.changed_at) - new Date(x.changed_at))
   const notas = [...(a.admin_notes || [])].sort((x, y) => new Date(y.created_at) - new Date(x.created_at))
@@ -129,17 +158,23 @@ export default function CandidateDetail({ app: a, companies, reload, onBack }) {
             <h3>Documentos</h3>
             {a.documents.map(d => (
               <div className="doc" key={d.id}>
-                <div><b>{nombreDoc(d.doc_type)}</b> <span className={'tag ' + d.status}>{ESTADOS[d.status]}</span><div className="meta">{fecha(d.updated_at)}</div></div>
+                <div>
+                  <b>{nombreDoc(d.doc_type)}</b> <span className={'tag ' + d.status}>{ESTADOS[d.status]}</span>
+                  <div className="meta">{[origenDe(d), fecha(d.updated_at)].filter(Boolean).join(' · ')}</div>
+                </div>
                 <div className="acts">
                   <button className="mini" onClick={() => abrir(d.file_path)}>Ver original</button>
                   {d.status === 'aprobado' && d.verified_path && d.verified_path !== d.file_path && <button className="mini" onClick={() => abrir(d.verified_path)}>Ver verificado</button>}
-                  <button className="mini" onClick={() => review(d, 'aprobado')}>Verificar</button>
-                  <button className="mini" onClick={() => rechazar(d)}>Rechazar</button>
+                  {d.status !== 'aprobado'
+                    ? <button className="mini ok" onClick={() => review(d, 'aprobado')}>✓ Verificar</button>
+                    : <button className="mini" onClick={() => review(d, 'pendiente')}>Quitar verificación</button>}
+                  {d.status !== 'rechazado' && <button className="mini" onClick={() => rechazar(d)}>Rechazar</button>}
                   {d.status === 'aprobado' && (
                     <label className="filebtn">Copia verificada
                       <input type="file" accept=".pdf,image/*" onChange={e => e.target.files[0] && copiaVerificada(d, e.target.files[0])} />
                     </label>
                   )}
+                  <button className="mini bad" onClick={() => eliminarDoc(d)}>Eliminar</button>
                 </div>
                 {d.reject_reason && <small>Motivo: {d.reject_reason}</small>}
               </div>
@@ -224,6 +259,19 @@ export default function CandidateDetail({ app: a, companies, reload, onBack }) {
             <form onSubmit={addNote}><label>Nueva nota<input name="nota" required /></label><button className="btn small">Agregar</button></form>
             {notas.map(n => <div className="note" key={n.id}>{n.body}<small>{fecha(n.created_at)}</small></div>)}
           </div>
+          {duplicados.length > 0 && (
+            <div className="card">
+              <h3>Posibles duplicados</h3>
+              <p className="help">Hay otros registros con el mismo correo, o con el mismo nombre y fecha de nacimiento. Si es la misma persona, puedes traer aquí sus documentos y datos.</p>
+              {duplicados.map(x => (
+                <div className="note" key={x.id}>
+                  <b>{x.candidates?.full_name}</b> · {x.folio}
+                  <small>{x.documents.length} documentos · {x.candidates?.user_id ? 'con cuenta' : 'sin cuenta'}</small>
+                  {role === 'admin' && <button className="mini" onClick={() => unir(x)}>Unir en este registro</button>}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="card">
             <h3>Historial de etapas</h3>
             <ul className="hist">{historial.map(h => <li key={h.id}>{labelEtapa(h.stage)}<span>{fecha(h.changed_at)}</span></li>)}</ul>
