@@ -5,6 +5,7 @@ import Logo from '../Logo'
 import FaceCapture from '../components/FaceCapture'
 import PasswordInput from '../components/PasswordInput'
 import DocPicker from '../components/DocPicker'
+import FilePreview from '../components/FilePreview'
 import { NOMBRES } from '../lib/docs'
 
 const MAX_MB = 10
@@ -124,14 +125,14 @@ export default function Register() {
           <div className="doc-field" key={k}>
             <span className="fc-label">{l} (opcional ahora)</span>
             <DocPicker nombre={k} onFile={file => setFiles(prev => ({ ...prev, [k]: file }))} />
-            {files[k] && <span className="help"> ✓ {files[k].name}</span>}
+            {files[k] && <FilePreview file={files[k]} />}
           </div>
         ))}
         <FaceCapture onCapture={file => setFiles(prev => ({ ...prev, rostro: file }))} />
         <div className="doc-field">
           <span className="fc-label">Permiso de trabajo (si ya cuentas con uno)</span>
           <DocPicker nombre="permiso" onFile={file => setFiles(prev => ({ ...prev, permiso: file }))} />
-          {files.permiso && <span className="help"> ✓ {files.permiso.name}</span>}
+          {files.permiso && <FilePreview file={files.permiso} />}
         </div>
         <label className="check">
           <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} required />

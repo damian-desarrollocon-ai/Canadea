@@ -3,7 +3,8 @@ import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { stages } from '../brand'
 import { validarArchivo } from '../files'
-import { nombreDoc, ESTADOS, fecha, abrirDocumento } from '../lib/docs'
+import { nombreDoc, ESTADOS, fecha, abrirDocumento, useUrls } from '../lib/docs'
+import DocThumb from '../components/DocThumb'
 import { enviarCorreo } from '../lib/email'
 
 const TIPOS = ['pasaporte', 'cv', 'ine_anverso', 'ine_reverso', 'rostro', 'permiso']
@@ -15,6 +16,9 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
   const [msg, setMsg] = useState(null)
   const [notificar, setNotificar] = useState(true)
   const c = a.candidates || {}
+  const urls = useUrls(a.documents.flatMap(d => [d.file_path, d.verified_path]))
+  const rostro = a.documents.find(d => d.doc_type === 'rostro' && d.status !== 'rechazado')
+  const fotoUrl = urls[rostro?.verified_path || rostro?.file_path]
   const carpeta = c.user_id || 'pre/' + c.id
   const flash = (text, ok = true) => setMsg({ text, ok })
   const vals = e => { e.preventDefault(); return Object.fromEntries(new FormData(e.target)) }
@@ -137,7 +141,7 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
       <div className="dash-head">
         <div>
           <button className="linkbtn" onClick={onBack}>← Volver a candidatos</button>
-          <h1>{c.full_name}</h1>
+          <h1 style={{ display: 'flex', alignItems: 'center', gap: '.7rem' }}>{fotoUrl && <img className="avatar" style={{ width: 52, height: 52 }} src={fotoUrl} alt="" />}{c.full_name}</h1>
           <p className="dash-sub">{a.folio} · registrado el {fecha(a.created_at)}{!c.user_id && ' · sin cuenta en el sitio'}</p>
         </div>
         <div className="acts" style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
@@ -157,9 +161,10 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
           <div className="card">
             <h3>Documentos</h3>
             {a.documents.map(d => (
-              <div className="doc" key={d.id}>
+              <div className="doc withthumb" key={d.id}>
+                <DocThumb path={d.file_path} url={urls[d.file_path]} alt={nombreDoc(d.doc_type)} onClick={() => abrir(d.file_path)} />
                 <div>
-                  <b>{nombreDoc(d.doc_type)}</b> <span className={'tag ' + d.status}>{ESTADOS[d.status]}</span>
+                  <b>{nombreDoc(d.doc_type)}</b> <span className={'tag ' + d.status}>{ESTADOS[d.status]}</span>{a.documents.filter(x => x.doc_type === d.doc_type).length > 1 && <span className="chip" style={{ marginLeft: '.4rem' }}>Repetido</span>}
                   <div className="meta">{[origenDe(d), fecha(d.updated_at)].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div className="acts">

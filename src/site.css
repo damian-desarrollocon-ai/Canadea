@@ -192,7 +192,7 @@ mark.pend{background:#fdf0d8;color:#8a5a00;padding:0 .25rem;border-radius:3px}
 @media (max-width:860px){.wrap.legal{grid-template-columns:1fr}.legal-toc{position:static}}
 
 /* Proceso en 5 pasos */
-.h-steps{grid-template-columns:repeat(5,1fr)}
+.h-steps{grid-template-columns:repeat(3,1fr)}
 @media (max-width:1000px){.h-steps{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:640px){.h-steps{grid-template-columns:1fr}}
 
@@ -285,3 +285,13 @@ html{scroll-behavior:smooth}
 .fc-frame{position:absolute;left:50%;top:50%;width:88%;aspect-ratio:3/2;transform:translate(-50%,-50%);border:3px solid var(--trigo);border-radius:12px;box-shadow:0 0 0 999px rgba(15,38,32,.72)}
 .mini.ok{background:var(--pino);color:#fff;border-color:var(--pino)}
 .mini.bad{color:var(--arce);border-color:var(--arce)}
+
+/* Miniaturas y vista previa de documentos */
+.doc.withthumb{grid-template-columns:auto 1fr auto}
+.thumb{width:64px;height:48px;border-radius:6px;border:1px solid #dde3ea;background:#f3f6f4;display:grid;place-items:center;padding:0;cursor:pointer;overflow:hidden;color:#5b6b64;font:600 .8rem "Public Sans",sans-serif}
+.thumb.pdf{background:#fbe9e7;color:var(--arce)}
+.thumb.big{width:120px;height:90px;font-size:1.2rem;margin:0 auto}
+.fprev{display:flex;align-items:center;gap:.7rem;margin-top:.5rem}
+.fprev img{width:84px;height:60px;object-fit:cover;border-radius:6px;border:1px solid #dde3ea}
+.fc-stage.fc-free{aspect-ratio:auto;height:min(60vh,520px);background:#fff}
+.fc-free img{object-fit:contain}

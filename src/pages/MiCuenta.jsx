@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { agency, stages } from '../brand'
 import { subirArchivo, validarArchivo } from '../files'
-import { nombreDoc, ESTADOS, fecha, abrirDocumento } from '../lib/docs'
+import { nombreDoc, ESTADOS, fecha, abrirDocumento, useUrls } from '../lib/docs'
+import DocThumb from '../components/DocThumb'
 import PasswordInput from '../components/PasswordInput'
 import { useAuth } from '../auth'
 import FaceCapture from '../components/FaceCapture'
@@ -24,13 +25,27 @@ const PASOS = {
   documentos: 'Estamos validando tu documentación. Si algo necesita corrección, te lo indicaremos aquí.',
   seleccion: 'Estamos buscando vacantes que se ajusten a tu perfil, experiencia y trayectoria.',
   propuesta: 'Revisa tu correo: la empresa interesada te enviará su propuesta laboral y sus condiciones.',
+  cita_sre: 'Te indicaremos la fecha, el lugar y los documentos que debes llevar a tu cita en Relaciones Exteriores.',
   viaje: 'Estamos coordinando tu viaje. Aquí verás los datos de tu vuelo cuando estén asignados.',
 }
 const OBLIGATORIOS = ['pasaporte', 'cv', 'ine_anverso', 'ine_reverso', 'rostro']
+// Si hay varios documentos del mismo tipo, se muestra solo el mejor: el verificado o, si no, el más reciente
+function mejorPorTipo(lista) {
+  const orden = { aprobado: 2, pendiente: 1, rechazado: 0 }
+  const por = new Map()
+  for (const d of lista) {
+    const act = por.get(d.doc_type)
+    const mejor = !act || orden[d.status] > orden[act.status]
+      || (orden[d.status] === orden[act.status] && new Date(d.updated_at) > new Date(act.updated_at))
+    if (mejor) por.set(d.doc_type, d)
+  }
+  return [...por.values()]
+}
+const rutaVisible = d => (d.status === 'aprobado' ? (d.verified_path || d.file_path) : d.file_path)
 const label = k => stages.find(s => s.key === k)?.label || k
 
 export default function MiCuenta() {
-  const { avatarUrl } = useAuth()
+  const { avatarUrl, refreshAvatar } = useAuth()
   const [app, setApp] = useState(undefined)
   const [tab, setTab] = useState('resumen')
   const [msg, setMsg] = useState(null)
@@ -47,11 +62,11 @@ export default function MiCuenta() {
     if (error) { console.error(error); flash('No pudimos cargar tu información.', false) }
     setApp(data ?? null)
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load(); refreshAvatar() }, [])
 
   async function accion(fn, ok) {
     setBusy(true); setMsg(null)
-    try { await fn(); flash(ok); await load() }
+    try { await fn(); flash(ok); await load(); refreshAvatar() }
     catch (e) { console.error(e); flash(e.validacion ? e.message : 'No pudimos completar la acción. Intenta de nuevo.', false) }
     finally { setBusy(false) }
   }
@@ -70,7 +85,7 @@ export default function MiCuenta() {
     const { error } = await supabase.from('documents').insert({ application_id: app.id, doc_type: tipo, file_path: path }); if (error) throw error
     setNuevoTipo('')
   }, 'Documento agregado.')
-  const ver = d => abrirDocumento(d.status === 'aprobado' ? (d.verified_path || d.file_path) : d.file_path).catch(() => flash('No se pudo abrir el documento.', false))
+  const ver = d => abrirDocumento(rutaVisible(d)).catch(() => flash('No se pudo abrir el documento.', false))
 
   const guardarDatos = e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target))
@@ -84,6 +99,8 @@ export default function MiCuenta() {
   const copiar = async () => {
     try { await navigator.clipboard.writeText(app.folio); flash('Folio copiado.') } catch { flash('No se pudo copiar. Selecciónalo manualmente.', false) }
   }
+
+  const urls = useUrls((app?.documents ? mejorPorTipo(app.documents) : []).map(rutaVisible))
 
   const completar = e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target))
@@ -118,7 +135,8 @@ export default function MiCuenta() {
   const c = app.candidates || {}
   const idx = Math.max(0, stages.findIndex(s => s.key === app.stage))
   const pct = Math.round(((idx + 1) / stages.length) * 100)
-  const aCorregir = app.documents.filter(d => d.status === 'rechazado')
+  const docs = mejorPorTipo(app.documents)
+  const aCorregir = docs.filter(d => d.status === 'rechazado')
   const extras = (app.extra_document_requests || []).filter(x => !x.fulfilled)
   const faltantes = ['permiso'].filter(t => !app.documents.some(d => d.doc_type === t))
   const porSubir = OBLIGATORIOS.filter(t => !app.documents.some(d => d.doc_type === t))
@@ -224,8 +242,9 @@ export default function MiCuenta() {
           )}
           <div className="card">
             <h3>Mis documentos</h3>
-            {app.documents.map(d => (
-              <div className="doc" key={d.id}>
+            {docs.map(d => (
+              <div className="doc withthumb" key={d.id}>
+                <DocThumb path={rutaVisible(d)} url={urls[rutaVisible(d)]} alt={nombreDoc(d.doc_type)} onClick={() => ver(d)} />
                 <div>
                   <b>{nombreDoc(d.doc_type)}</b> <span className={'tag ' + d.status}>{ESTADOS[d.status]}</span>
                   <div className="meta">{d.status === 'aprobado' ? 'Verificado por Canadea · ' : 'Actualizado: '}{fecha(d.updated_at)}</div>
@@ -233,13 +252,15 @@ export default function MiCuenta() {
                 <div className="acts">
                   <button type="button" className="mini" onClick={() => ver(d)}>Ver</button>
                   {puedeReemplazar(d) && (
-                    <DocPicker label={d.status === 'rechazado' ? 'Subir de nuevo' : 'Reemplazar'} nombre={d.doc_type} disabled={busy} onFile={f => reemplazar(d, f)} />
+                    d.doc_type === 'rostro'
+                      ? <FaceCapture onCapture={f => reemplazar(d, f)} />
+                      : <DocPicker label={d.status === 'rechazado' ? 'Subir de nuevo' : 'Reemplazar'} nombre={d.doc_type} disabled={busy} onFile={f => reemplazar(d, f)} />
                   )}
                 </div>
                 {d.status === 'rechazado' && d.reject_reason && <small>Motivo: {d.reject_reason}</small>}
               </div>
             ))}
-            {app.documents.length === 0 && <p className="help">Aún no has subido documentos.</p>}
+            {docs.length === 0 && <p className="help">Aún no has subido documentos.</p>}
           </div>
 
           {extras.length > 0 && (

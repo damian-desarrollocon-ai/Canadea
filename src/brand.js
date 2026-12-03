@@ -31,5 +31,7 @@ export const stages = [
   { key: 'documentos', label: 'Validación de documentos' },
   { key: 'seleccion', label: 'Selección de vacantes' },
   { key: 'propuesta', label: 'Propuesta laboral' },
+    { key: 'cita_sre', label: 'Cita en Relaciones Exteriores' },
+
   { key: 'viaje', label: 'Coordinación de viaje' },
 ]

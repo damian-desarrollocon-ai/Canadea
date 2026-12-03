@@ -18,6 +18,7 @@ const steps = [
   ['Validamos tu documentación', 'Revisamos tus documentos para confirmar que cumplan con los requisitos establecidos. Si es necesario, te indicaremos qué corregir.'],
   ['Selección de vacantes', 'Con base en tu experiencia, habilidades y trayectoria, buscamos oportunidades laborales que se ajusten a tu perfil.'],
   ['Recibe tu propuesta laboral', 'La empresa interesada te enviará por correo electrónico su propuesta y condiciones laborales para que puedas evaluar y elegir tu mejor opción.'],
+  ['Cita en Relaciones Exteriores', 'Te indicamos la fecha, el lugar y los documentos que debes llevar a tu cita en Relaciones Exteriores.'],
   ['Coordinación de viaje', 'Gestionamos la programación de tu vuelo conforme a las indicaciones y fechas establecidas para tu incorporación laboral.'],
 ]
 
@@ -109,7 +110,7 @@ export default function Home() {
 
       <section className="h-band" style={img('campo.jpg')}>
         <div className="site-inner">
-          <h2>Los grandes sueños comienzan con una oportunidad.</h2>
+          <h2>Un proceso claro, de tu registro a tu llegada a Canadá</h2>
           <Link className="btn gold" to="/registro">Empezar mi registro</Link>
         </div>
       </section>
