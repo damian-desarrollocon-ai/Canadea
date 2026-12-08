@@ -5,6 +5,7 @@ import Overview from '../admin/Overview'
 import Candidates from '../admin/Candidates'
 import Companies from '../admin/Companies'
 import Team from '../admin/Team'
+import Emails from '../admin/Emails'
 import '../dashboard.css'
 
 export default function Admin() {
@@ -13,7 +14,7 @@ export default function Admin() {
   const [tab, setTab] = useState('resumen')
   const [sel, setSel] = useState(null)
   const abrir = id => { setSel(id); setTab('candidatos') }
-  const tabs = [['resumen', 'Resumen'], ['candidatos', 'Candidatos'], ['empresas', 'Empresas'], ...(role === 'admin' ? [['equipo', 'Equipo']] : [])]
+  const tabs = [['resumen', 'Resumen'], ['candidatos', 'Candidatos'], ['empresas', 'Empresas'], ['correos', 'Correos'], ...(role === 'admin' ? [['equipo', 'Equipo']] : [])]
 
   return (
     <section className="wrap dash">
@@ -35,6 +36,7 @@ export default function Admin() {
           {tab === 'resumen' && <Overview apps={apps} onOpen={abrir} />}
           {tab === 'candidatos' && <Candidates apps={apps} companies={companies} sel={sel} setSel={setSel} reload={reload} />}
           {tab === 'empresas' && <Companies companies={companies} reload={reload} />}
+          {tab === 'correos' && <Emails apps={apps} companies={companies} />}
           {tab === 'equipo' && role === 'admin' && <Team />}
         </>
       )}

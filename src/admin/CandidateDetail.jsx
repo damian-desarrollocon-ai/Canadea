@@ -108,13 +108,20 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
     flash(r.ok ? 'Correo enviado.' : r.motivo, r.ok); if (r.ok) form.reset()
   }
 
+  // Elimina todo: primero la base de datos (si falla, no se toca nada), luego los archivos y al final la cuenta de acceso
   async function borrar() {
-    if (window.prompt(`Esto elimina el registro de ${c.full_name}, su avance y sus documentos. Escribe ELIMINAR para confirmar:`) !== 'ELIMINAR') return
-    const cuenta = c.user_id ? window.confirm('¿Eliminar también su cuenta de acceso al sitio?\n\nAceptar: se borra la cuenta (podrá registrarse de nuevo con el mismo correo).\nCancelar: se conserva la cuenta.') : false
-    const rutas = [...new Set(a.documents.flatMap(d => [d.file_path, d.verified_path]).filter(Boolean))]
-    if (rutas.length) { const { error } = await supabase.storage.from('documentos').remove(rutas); if (error) console.error(error) }
-    const { error } = await supabase.rpc('eliminar_candidato', { p_candidate_id: c.id, p_borrar_cuenta: cuenta })
-    if (error) return flash('No se pudo eliminar: ' + error.message, false)
+    if (window.prompt(`Esto elimina TODO de ${c.full_name}: registro, documentos, historial y su cuenta de acceso. Escribe ELIMINAR para confirmar:`) !== 'ELIMINAR') return
+    const { data, error } = await supabase.rpc('eliminar_candidato', { p_candidate_id: c.id })
+    if (error) return flash('No se pudo eliminar el registro: ' + error.message, false)
+    const carpetaDe = data?.user_id || 'pre/' + c.id
+    const rutas = new Set(data?.rutas || [])
+    const { data: lista } = await supabase.storage.from('documentos').list(carpetaDe, { limit: 1000 })
+    ;(lista || []).filter(o => o.id).forEach(o => rutas.add(`${carpetaDe}/${o.name}`))
+    if (rutas.size) { const { error: e2 } = await supabase.storage.from('documentos').remove([...rutas]); if (e2) console.error(e2) }
+    if (data?.user_id) {
+      const { error: e3 } = await supabase.rpc('eliminar_cuenta', { p_user_id: data.user_id })
+      if (e3) window.alert('Se eliminó el registro y sus documentos, pero no se pudo borrar la cuenta de acceso (' + e3.message + '). Puedes borrarla en Supabase → Authentication → Users.')
+    }
     await reload(); onBack()
   }
 
