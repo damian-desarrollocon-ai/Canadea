@@ -5,7 +5,7 @@ import { stages } from '../brand'
 import { validarArchivo } from '../files'
 import { nombreDoc, ESTADOS, fecha, abrirDocumento, useUrls } from '../lib/docs'
 import DocThumb from '../components/DocThumb'
-import { enviarCorreo } from '../lib/email'
+import { enviarCorreo, subirAdjuntos, faltantesDe } from '../lib/email'
 
 const TIPOS = ['pasaporte', 'cv', 'ine_anverso', 'ine_reverso', 'rostro', 'permiso']
 const labelEtapa = k => stages.find(s => s.key === k)?.label || k
@@ -22,6 +22,7 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
   const carpeta = c.user_id || 'pre/' + c.id
   const flash = (text, ok = true) => setMsg({ text, ok })
   const vals = e => { e.preventDefault(); return Object.fromEntries(new FormData(e.target)) }
+  const faltantes = faltantesDe(a)
   const abrir = path => abrirDocumento(path).catch(() => flash('No se pudo abrir el documento.', false))
 
   // Envía el correo si el aviso está activado; devuelve un texto para el mensaje en pantalla
@@ -104,8 +105,19 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
   const addNote = e => { const form = e.target; const f = vals(e); run(supabase.from('admin_notes').insert({ application_id: a.id, author: session.user.id, body: f.nota }), 'Nota agregada.').then(ok => ok && form.reset()) }
   async function enviarLibre(e) {
     const form = e.target; const f = vals(e)
-    const r = await enviarCorreo('libre', a, { asunto: f.asunto, mensaje: f.mensaje })
+    let subidos = []
+    const archivos = Array.from(form.elements.adjuntos?.files || [])
+    if (archivos.length) {
+      const u = await subirAdjuntos(archivos, session.user.id)
+      if (u.error) return flash(u.error, false)
+      subidos = u.lista
+    }
+    const r = await enviarCorreo('libre', a, { asunto: f.asunto, mensaje: f.mensaje }, subidos)
     flash(r.ok ? 'Correo enviado.' : r.motivo, r.ok); if (r.ok) form.reset()
+  }
+  async function pedirFaltantes() {
+    const r = await enviarCorreo('documentos_faltantes', a, { documentos: faltantes.map(nombreDoc).join(', ') })
+    flash(r.ok ? 'Correo enviado al candidato con los documentos que faltan.' : r.motivo, r.ok)
   }
 
   // Elimina todo: primero la base de datos (si falla, no se toca nada), luego los archivos y al final la cuenta de acceso
@@ -167,6 +179,12 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
         <div>
           <div className="card">
             <h3>Documentos</h3>
+            {faltantes.length > 0 && (
+              <div className="alert">
+                <span>Faltan por subir: <b>{faltantes.map(nombreDoc).join(', ')}</b></span>
+                <button className="btn small" disabled={!c.email} onClick={pedirFaltantes}>Pedir por correo</button>
+              </div>
+            )}
             {a.documents.map(d => (
               <div className="doc withthumb" key={d.id}>
                 <DocThumb path={d.file_path} url={urls[d.file_path]} alt={nombreDoc(d.doc_type)} onClick={() => abrir(d.file_path)} />
@@ -262,6 +280,7 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
             <h3>Enviar un correo</h3>
             <p className="help">Sale desde el correo oficial de Canadea con su diseño.</p>
             <label>Asunto<input name="asunto" required /></label>
+            <label>Adjuntos (opcional)<input name="adjuntos" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx" /></label>
             <label>Mensaje<textarea name="mensaje" rows="4" required style={{ width: '100%', padding: '.6rem', border: '1px solid #b9c3cf', borderRadius: 6, font: 'inherit' }} /></label>
             <button className="btn small" disabled={!c.email}>Enviar</button>
           </form>

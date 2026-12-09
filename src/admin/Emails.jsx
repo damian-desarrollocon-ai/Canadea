@@ -3,7 +3,7 @@ import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { stages } from '../brand'
 import { fecha } from '../lib/docs'
-import { VARIABLES, valoresDe, renderTexto, enviarCorreo } from '../lib/email'
+import { VARIABLES, valoresDe, renderTexto, enviarCorreo, subirAdjuntos, faltantesDe, MAX_ADJUNTOS } from '../lib/email'
 
 const MAX_ENVIO = 100
 
@@ -56,10 +56,13 @@ function Enviar({ apps, companies, plantillas }) {
   const [q, setQ] = useState('')
   const [elegidos, setElegidos] = useState(new Set())
   const [estado, setEstado] = useState(null)
+  const [adjuntos, setAdjuntos] = useState([])
+  const [soloFaltan, setSoloFaltan] = useState(false)
 
   const posibles = useMemo(() => apps.filter(a => a.candidates?.email
     && (!etapa || a.stage === etapa) && (!programa || a.program === programa) && (!empresa || a.company_id === empresa)
-    && (!q || `${a.candidates.full_name} ${a.folio}`.toLowerCase().includes(q.toLowerCase()))), [apps, etapa, programa, empresa, q])
+    && (!soloFaltan || faltantesDe(a).length > 0)
+    && (!q || `${a.candidates.full_name} ${a.folio}`.toLowerCase().includes(q.toLowerCase()))), [apps, etapa, programa, empresa, q, soloFaltan])
   const destinatarios = apps.filter(a => elegidos.has(a.id) && a.candidates?.email)
   const alternar = id => setElegidos(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const elegirPlantilla = id => { setPlantillaId(id); const p = plantillas.find(x => x.id === id); if (p) { setAsunto(p.subject); setMensaje(p.body) } }
@@ -72,11 +75,18 @@ function Enviar({ apps, companies, plantillas }) {
     if (lista.length === 0) return setEstado({ error: 'Elige al menos un destinatario.' })
     if (lista.length > MAX_ENVIO) return setEstado({ error: `Máximo ${MAX_ENVIO} destinatarios por envío.` })
     if (!esPrueba && !window.confirm(`Se enviará este correo a ${lista.length} persona(s). ¿Continuar?`)) return
+    let subidos = []
+    if (adjuntos.length) {
+      setEstado({ total: lista.length, enviados: 0, errores: [], enCurso: true, subiendo: true })
+      const r = await subirAdjuntos(adjuntos, session.user.id)
+      if (r.error) return setEstado({ error: r.error })
+      subidos = r.lista
+    }
     const errores = []; let enviados = 0
     setEstado({ total: lista.length, enviados: 0, errores: [], enCurso: true })
     for (const a of lista) {
       const v = valoresDe(a, companies)
-      const r = await enviarCorreo('libre', a, { asunto: renderTexto(asunto, v), mensaje: renderTexto(mensaje, v) })
+      const r = await enviarCorreo('libre', a, { asunto: renderTexto(asunto, v), mensaje: renderTexto(mensaje, v) }, subidos)
       if (r.ok) enviados++; else errores.push(`${a.candidates.full_name}: ${r.motivo}`)
       setEstado({ total: lista.length, enviados, errores: [...errores], enCurso: true })
       if (errores.length >= 5 && enviados === 0) break // no está saliendo nada: se detiene
@@ -104,6 +114,15 @@ function Enviar({ apps, companies, plantillas }) {
               style={{ width: '100%', padding: '.6rem', border: '1px solid #b9c3cf', borderRadius: 6, font: 'inherit' }} />
           </label>
           <Variables onInsert={t => { insertar(msgRef.current, t); setMensaje(msgRef.current.value) }} />
+          <label>Adjuntos (opcional)
+            <input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+              onChange={e => { const nuevos = Array.from(e.target.files); setAdjuntos(prev => [...prev, ...nuevos].slice(0, MAX_ADJUNTOS)); e.target.value = '' }} />
+          </label>
+          {adjuntos.map((f, i) => (
+            <span key={i} className="chip" style={{ marginRight: '.4rem' }}>{f.name}{' '}
+              <button type="button" className="linkbtn" onClick={() => setAdjuntos(prev => prev.filter((_, j) => j !== i))}>quitar</button></span>
+          ))}
+          <p className="help">Hasta {MAX_ADJUNTOS} archivos de 10 MB (PDF, imágenes, Word o Excel). Se envían a todos los destinatarios.</p>
           <p className="help">El correo ya incluye el saludo («Hola, nombre»), el logo de Canadea y el botón «Ir a mi panel». No hace falta escribirlos.</p>
         </div>
         {vista && (
@@ -125,6 +144,7 @@ function Enviar({ apps, companies, plantillas }) {
             <select value={programa} onChange={e => setPrograma(e.target.value)}><option value="">Todos los programas</option><option value="temporal">Temporal</option><option value="permanente">Con permanencia</option></select>
             <select value={empresa} onChange={e => setEmpresa(e.target.value)}><option value="">Todas las empresas</option>{companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             <input placeholder="Buscar nombre o folio" value={q} onChange={e => setQ(e.target.value)} />
+            <label className="help" style={{ margin: 0 }}><input type="checkbox" style={{ width: 'auto', display: 'inline', marginRight: '.4rem' }} checked={soloFaltan} onChange={e => setSoloFaltan(e.target.checked)} />Con documentos por subir</label>
           </div>
           <p className="help">
             <button type="button" className="linkbtn" onClick={() => setElegidos(new Set(posibles.map(a => a.id)))}>Elegir los {posibles.length} de la lista</button>{' · '}
@@ -146,7 +166,7 @@ function Enviar({ apps, companies, plantillas }) {
         {estado && (
           <div className={'alert ' + (estado.error || estado.errores?.length ? 'bad' : estado.enCurso ? '' : 'ok')} role="status" style={{ display: 'block' }}>
             {estado.error && <span>{estado.error}</span>}
-            {!estado.error && <span>{estado.enCurso ? 'Enviando… ' : 'Listo. '}{estado.enviados} de {estado.total} enviados.</span>}
+            {!estado.error && <span>{estado.subiendo ? 'Subiendo adjuntos… ' : estado.enCurso ? 'Enviando… ' : 'Listo. '}{estado.enviados} de {estado.total} enviados.</span>}
             {estado.errores?.map((e, i) => <small key={i} style={{ display: 'block', color: 'inherit' }}>{e}</small>)}
           </div>
         )}
