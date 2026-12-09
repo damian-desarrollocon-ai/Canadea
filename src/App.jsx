@@ -6,6 +6,8 @@ import Track from './pages/Track'
 import Admin from './pages/Admin'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import Olvide from './pages/Olvide'
+import Restablecer from './pages/Restablecer'
 import Legal from './pages/Legal'
 import MiCuenta from './pages/MiCuenta'
 import { useAuth, RequireAuth, isStaff } from './auth'
@@ -72,6 +74,8 @@ export default function App() {
           <Route path="/admin" element={<RequireAuth staff><Admin /></RequireAuth>} />
           <Route path="/cuenta" element={<RequireAuth><MiCuenta /></RequireAuth>} />
           <Route path="/login" element={<Login />} />
+          <Route path="/olvide" element={<Olvide />} />
+          <Route path="/restablecer" element={<Restablecer />} />
           <Route path="/registro" element={<Register />} />
           <Route path="/terminos" element={<Legal kind="terminos" />} />
           <Route path="/privacidad" element={<Legal kind="privacidad" />} />

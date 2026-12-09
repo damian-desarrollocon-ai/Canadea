@@ -38,6 +38,7 @@ export default function Login() {
       <form onSubmit={onSubmit} className="card">
         <label>Correo<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" /></label>
         <PasswordInput label="Contraseña" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" />
+        <p style={{ margin: '-.4rem 0 1rem' }}><Link to="/olvide">¿Olvidaste tu contraseña?</Link></p>
         <button className="btn">Ingresar</button>
         {error && <p className="err" role="alert">{error}</p>}
         {demoMode && <p className="hint">Demo: cualquier dato te lleva a la consulta de folio.</p>}

@@ -115,6 +115,11 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
     const r = await enviarCorreo('libre', a, { asunto: f.asunto, mensaje: f.mensaje }, subidos)
     flash(r.ok ? 'Correo enviado.' : r.motivo, r.ok); if (r.ok) form.reset()
   }
+  async function enviarRestablecer() {
+    if (!window.confirm(`¿Enviar a ${c.email} un enlace para crear una nueva contraseña?`)) return
+    const { error } = await supabase.auth.resetPasswordForEmail(c.email, { redirectTo: `${window.location.origin}/restablecer` })
+    flash(error ? 'No se pudo enviar el enlace: ' + error.message : 'Enlace enviado al correo del candidato.', !error)
+  }
   async function pedirFaltantes() {
     const r = await enviarCorreo('documentos_faltantes', a, { documentos: faltantes.map(nombreDoc).join(', ') })
     flash(r.ok ? 'Correo enviado al candidato con los documentos que faltan.' : r.motivo, r.ok)
@@ -166,6 +171,7 @@ export default function CandidateDetail({ app: a, companies, reload, onBack, tod
         <div className="acts" style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
           {c.email && <a className="btn sec small" href={`mailto:${c.email}?subject=${encodeURIComponent('Tu proceso en Canadea · ' + a.folio)}`}>Abrir en mi correo</a>}
           {tel && <a className="btn sec small" href={`https://wa.me/${tel}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+          {c.user_id && c.email && <button className="btn sec small" onClick={enviarRestablecer}>Enviar enlace de nueva contraseña</button>}
           {role === 'admin' && <button className="btn danger small" onClick={borrar}>Eliminar registro</button>}
         </div>
       </div>
