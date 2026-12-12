@@ -36,7 +36,7 @@ export default function Admin() {
           {tab === 'resumen' && <Overview apps={apps} onOpen={abrir} />}
           {tab === 'candidatos' && <Candidates apps={apps} companies={companies} sel={sel} setSel={setSel} reload={reload} />}
           {tab === 'empresas' && <Companies companies={companies} reload={reload} />}
-          {tab === 'correos' && <Emails apps={apps} companies={companies} />}
+          {tab === 'correos' && <Emails apps={apps} companies={companies} onOpen={abrir} />}
           {tab === 'equipo' && role === 'admin' && <Team />}
         </>
       )}

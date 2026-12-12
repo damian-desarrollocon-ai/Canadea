@@ -3,12 +3,14 @@ import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { stages } from '../brand'
 import { fecha } from '../lib/docs'
+import Inbox from './Inbox'
 import { VARIABLES, valoresDe, renderTexto, enviarCorreo, subirAdjuntos, faltantesDe, MAX_ADJUNTOS } from '../lib/email'
 
 const MAX_ENVIO = 100
 
-export default function Emails({ apps, companies }) {
-  const [tab, setTab] = useState('enviar')
+export default function Emails({ apps, companies, onOpen }) {
+  const [tab, setTab] = useState('bandeja')
+  const [sinLeer, setSinLeer] = useState(0)
   const [plantillas, setPlantillas] = useState([])
   const [errorTabla, setErrorTabla] = useState('')
 
@@ -18,15 +20,21 @@ export default function Emails({ apps, companies }) {
     setPlantillas(data || [])
   }
   useEffect(() => { cargar() }, [])
+  // Cantidad de correos sin leer, para el contador de la pestaña
+  useEffect(() => {
+    supabase.from('inbox_messages').select('id', { count: 'exact', head: true }).eq('direction', 'in').eq('read', false).eq('archived', false)
+      .then(({ count }) => setSinLeer(count || 0))
+  }, [])
 
   return (
     <>
       <div className="tabs" role="tablist" style={{ marginTop: '-.6rem' }}>
-        {[['enviar', 'Enviar correo'], ['plantillas', 'Plantillas'], ['historial', 'Historial']].map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+        {[['bandeja', 'Bandeja de entrada'], ['enviar', 'Enviar correo'], ['plantillas', 'Plantillas'], ['historial', 'Historial']].map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{k === 'bandeja' && sinLeer > 0 && <span className="badge">{sinLeer}</span>}</button>
         ))}
       </div>
       {errorTabla && <p className="alert bad" role="alert">No se pudieron cargar las plantillas: {errorTabla}. ¿Ejecutaste la migración 009?</p>}
+      {tab === 'bandeja' && <Inbox apps={apps} onOpen={onOpen} onUnread={setSinLeer} />}
       {tab === 'enviar' && <Enviar apps={apps} companies={companies} plantillas={plantillas} />}
       {tab === 'plantillas' && <Plantillas plantillas={plantillas} recargar={cargar} />}
       {tab === 'historial' && <Historial />}
